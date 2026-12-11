@@ -53,7 +53,8 @@ export async function getSchedule(): Promise<ScheduleRow[]> {
 
 /**
  * Locks the session rows, then checks that live bookings + requested <= capacity.
- * With `web`, sessions closed in /admin are refused too (admin adds and imports may still fill them).
+ * With `web`, sessions closed in /admin, and sessions that have already started (judged by the database clock),
+ * are refused too (admin adds and imports may still fill them).
  * Must run inside a transaction. Concurrent callers for the same session queue on the row lock,
  * and each re-counts after the previous one commits, so the last spot can only be taken once.
  */
@@ -62,7 +63,12 @@ export async function lockAndCheckCapacity(tx: Tx, requested: Map<number, number
   const ids = [...requested.keys()].sort((a, b) => a - b);
   if (!ids.length) return;
   const locked = await tx
-    .select({ id: classSessions.id, capacity: classSessions.capacity, closed: classSessions.closed })
+    .select({
+      id: classSessions.id,
+      capacity: classSessions.capacity,
+      closed: classSessions.closed,
+      started: sql<boolean>`${classSessions.startsAt} <= now()`,
+    })
     .from(classSessions)
     .where(inArray(classSessions.id, ids))
     .orderBy(classSessions.id)
@@ -80,7 +86,7 @@ export async function lockAndCheckCapacity(tx: Tx, requested: Map<number, number
     )
     .groupBy(bookings.sessionId);
   const taken = new Map(counts.map((c) => [c.sessionId, c.n]));
-  const full = locked.filter((s) => (web && s.closed) || (taken.get(s.id) ?? 0) + (requested.get(s.id) ?? 0) > s.capacity).map((s) => s.id);
+  const full = locked.filter((s) => (web && (s.closed || s.started)) || (taken.get(s.id) ?? 0) + (requested.get(s.id) ?? 0) > s.capacity).map((s) => s.id);
   if (full.length) throw new SoldOutError(full);
 }
 
