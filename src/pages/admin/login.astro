@@ -4,12 +4,14 @@ import { adminConfigured, isAdmin } from '../../lib/auth';
 export const prerender = false;
 if (isAdmin(Astro.cookies)) return Astro.redirect('/admin', 303);
 const failed = Astro.url.searchParams.has('failed');
+const locked = Astro.url.searchParams.has('locked');
 const configured = adminConfigured();
 ---
 
 <Admin title="Log in" loggedIn={false}>
   <h1>Admin log in</h1>
   {!configured && <p class="flash err" role="alert">Admin login is not set up. Add ADMIN_PASSWORD and AUTH_SECRET (32+ characters) in Vercel, then redeploy.</p>}
+  {locked && <p class="flash err" role="alert">Too many log-in attempts. Please wait 15 minutes and try again.</p>}
   {failed && <p class="flash err" role="alert">That password didn’t work.</p>}
   <form method="post" action="/api/admin/login" class="admin-form">
     <label>
