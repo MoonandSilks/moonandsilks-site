@@ -1,6 +1,6 @@
 // Integration tests. Run against a throwaway Postgres: TEST_DATABASE_URL=postgres://... npm test
 import assert from 'node:assert/strict';
-import { after, before, beforeEach, describe, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error('Set TEST_DATABASE_URL to a throwaway database');
@@ -22,12 +22,16 @@ const { parseBooking } = await import('../src/lib/validate');
 const { importCsv } = await import('../src/lib/importer');
 const { addConfirmedBooking, cancelBooking, roster, rosterCsv, sessionsOverview, setSessionClosed } = await import('../src/lib/admin');
 const { waiverPdf } = await import('../src/lib/pdf');
+const { rateLimit } = await import('../src/lib/ratelimit');
+const { perthDate } = await import('../src/lib/dates');
 const { WAIVER_TEXT, WAIVER_VERSION } = await import('../src/lib/waiver-text');
 const { createHash } = await import('node:crypto');
 const { readFileSync } = await import('node:fs');
 
 const db = getDb();
 let ids: number[] = [];
+/** Perth date of the first seeded class (after the seeds are moved into the future). */
+let firstDate = '2026-11-28';
 
 const acks = {
   read_understood: true, asked_questions: true, understand_risks: true, voluntary: true,
@@ -58,7 +62,13 @@ const cash = async (participants: ReturnType<typeof person>[]) => {
 before(async () => {
   await db.execute(sql`drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;`);
   await migrate(db, { migrationsFolder: './drizzle' });
-  for (const s of SEED_SESSIONS) await db.insert(schema.classSessions).values(s);
+  // The seed dates are real 2026 classes, which are now in the past and so (correctly) refuse web bookings.
+  // Move them forward by whole weeks so the tests keep working; slugs and weekdays stay the same.
+  const WEEK = 7 * 86_400_000;
+  const earliest = Math.min(...SEED_SESSIONS.map((s) => s.startsAt.getTime()));
+  const shift = earliest > Date.now() + 86_400_000 ? 0 : Math.ceil((Date.now() - earliest) / WEEK + 1) * WEEK;
+  for (const s of SEED_SESSIONS) await db.insert(schema.classSessions).values({ ...s, startsAt: new Date(s.startsAt.getTime() + shift) });
+  firstDate = perthDate(new Date(SEED_SESSIONS[0].startsAt.getTime() + shift));
   await db.insert(schema.waiverVersions).values({ version: WAIVER_VERSION, text: WAIVER_TEXT, sha256: createHash('sha256').update(WAIVER_TEXT).digest('hex') });
   ids = (await db.select().from(schema.classSessions).orderBy(schema.classSessions.startsAt)).map((s) => s.id);
 });
@@ -257,7 +267,7 @@ describe('admin', () => {
 describe('CSV import', () => {
   const header = 'session_date,session_time,participant_full_name,date_of_birth,phone,email,emergency_contact_name,emergency_contact_phone,health_notes,waiver_status,payment_status,booker_email,guardian_name,guardian_relationship,notes';
   const row = (name: string, time = '09:00', extra = 'signed,paid_card') =>
-    `2026-11-28,${time},${name},2019-01-01,0400000000,a@example.com,Em,0400000001,,${extra},b@example.com,Pat,Parent,`;
+    `${firstDate},${time},${name},2019-01-01,0400000000,a@example.com,Em,0400000001,,${extra},b@example.com,Pat,Parent,`;
 
   test('imports, reports duplicates and invalid rows, never oversells', async () => {
     const lines = [header, ...Array.from({ length: 11 }, (_, i) => row(`Imp ${i}`)), row('Imp 0'), row('Bad', '08:00'), row('Odd', '10:00', 'maybe,paid_card')];
@@ -332,5 +342,64 @@ describe('closed sessions', () => {
     assert.equal((await getSchedule()).find((s) => s.id === ids[8])?.spotsLeft, 8);
     await cash([person('After Reopen', '2000-01-01', [ids[8]])]);
     assert.equal((await roster(ids[8])).filter((b) => b.status === 'confirmed').length, 3);
+  });
+});
+
+describe('classes that have already started', () => {
+  let original: Date;
+  before(async () => {
+    [{ startsAt: original }] = await db.select().from(schema.classSessions).where(eq(schema.classSessions.id, ids[0]));
+  });
+  const startNow = () => db.update(schema.classSessions).set({ startsAt: new Date(Date.now() - 60_000) }).where(eq(schema.classSessions.id, ids[0]));
+  afterEach(() => db.update(schema.classSessions).set({ startsAt: original }).where(eq(schema.classSessions.id, ids[0])));
+
+  test('a started class refuses web bookings, even from a page loaded earlier; other classes still book', async () => {
+    await startNow();
+    await assert.rejects(startBooking([person('Too Late', '2019-01-01', [ids[0]])]), SoldOutError);
+    await assert.rejects(startBooking([person('Mixed', '2019-01-01', [ids[0], ids[3]])]), SoldOutError);
+    const [{ n }] = await db.execute<{ n: number }>(sql`select count(*)::int n from bookings`);
+    assert.equal(n, 0);
+    await cash([person('Next Week', '2019-01-01', [ids[3]])]);
+  });
+
+  test('late payment after the class started is refunded, not booked', async () => {
+    const r = await startBooking([person('Slow Payer', '2019-01-01', [ids[0]])]);
+    await db.update(schema.bookings).set({ holdExpiresAt: new Date(Date.now() - 60_000) });
+    await releaseExpiredHolds();
+    await startNow();
+    assert.equal((await confirmCardOrder(r.redirect.split('/').pop()!, 'pi_late')).outcome, 'no_capacity');
+  });
+
+  test('admin can still add a walk-in to a started class', async () => {
+    await startNow();
+    await addConfirmedBooking({ sessionId: ids[0], fullName: 'Walk In', dateOfBirth: null, phone: null, email: null, emergencyName: null, emergencyPhone: null, healthNotes: null, bookerEmail: null, paymentStatus: 'paid_card', waiverStatus: 'paper', notes: null, source: 'admin' });
+    assert.equal((await roster(ids[0])).length, 1);
+  });
+});
+
+describe('rate limiting', () => {
+  beforeEach(() => db.execute(sql`truncate rate_limits`));
+
+  test('allows up to the limit per caller, then blocks with a retry time', async () => {
+    for (let i = 0; i < 5; i++) assert.equal((await rateLimit('t', '198.51.100.1', 5, 600)).ok, true);
+    const blocked = await rateLimit('t', '198.51.100.1', 5, 600);
+    assert.equal(blocked.ok, false);
+    assert.ok(blocked.retryAfter > 0 && blocked.retryAfter <= 600);
+    assert.equal((await rateLimit('t', '198.51.100.2', 5, 600)).ok, true, 'other callers are unaffected');
+    assert.equal((await rateLimit('other', '198.51.100.1', 5, 600)).ok, true, 'buckets are separate');
+  });
+
+  test('the window resets, and IPs are stored hashed', async () => {
+    for (let i = 0; i < 3; i++) await rateLimit('t', '198.51.100.9', 2, 60);
+    assert.equal((await rateLimit('t', '198.51.100.9', 2, 60)).ok, false);
+    await db.execute(sql`update rate_limits set window_start = now() - interval '61 seconds'`);
+    assert.equal((await rateLimit('t', '198.51.100.9', 2, 60)).ok, true);
+    const rows = await db.execute<{ key: string }>(sql`select key from rate_limits`);
+    assert.ok(rows.every((r) => !r.key.includes('198.51.100')));
+  });
+
+  test('concurrent hits are counted exactly', async () => {
+    const results = await Promise.all(Array.from({ length: 12 }, () => rateLimit('t', '198.51.100.7', 10, 600)));
+    assert.equal(results.filter((r) => r.ok).length, 10);
   });
 });

@@ -133,6 +133,13 @@ export const bookings = pgTable(
   ],
 );
 
+/** Fixed-window request counters for rate limiting (keys are hashed IPs, no personal data). */
+export const rateLimits = pgTable('rate_limits', {
+  key: text('key').primaryKey(),
+  windowStart: timestamp('window_start', { withTimezone: true }).notNull().defaultNow(),
+  count: integer('count').notNull().default(0),
+});
+
 /** Stripe webhook events already handled, so a redelivered event is ignored. */
 export const stripeEvents = pgTable('stripe_events', {
   id: text('id').primaryKey(), // evt_…
