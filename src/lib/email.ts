@@ -10,7 +10,11 @@ type Summary = NonNullable<Awaited<ReturnType<typeof import('./booking').getOrde
  */
 export async function sendConfirmationEmail(s: Summary): Promise<'sent' | 'skipped' | 'failed'> {
   if (!env.resendApiKey || !env.emailFrom) return 'skipped';
-  const lines = s.lines.map((l) => `• ${l.participant} — ${formatDayShort(l.startsAt)}, ${formatTime(l.startsAt)} (${l.ageGroup})`);
+  const lines = s.lines.map((l) =>
+    l.kind === 'term'
+      ? `• ${l.participant} — Term 1 2027 6-week block, ${l.detail}, ${formatTime(l.startsAt)} (${l.ageGroup})`
+      : `• ${l.participant} — ${formatDayShort(l.startsAt)}, ${formatTime(l.startsAt)} (${l.ageGroup})${l.priceCents < l.listPriceCents ? ' — 30% multi-session discount' : ''}`,
+  );
   const text = [
     `Hi ${s.bookerName},`,
     '',

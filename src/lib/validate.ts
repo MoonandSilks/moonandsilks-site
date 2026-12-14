@@ -25,6 +25,8 @@ export type ParticipantInput = {
   guardianName: string;
   guardianRelationship: string;
   guardianSignature: string;
+  /** Optional: photos and social media posts. An unticked box never blocks a booking. */
+  photoConsent: boolean;
   sessionIds: number[];
 };
 
@@ -69,6 +71,7 @@ export function parseBooking(raw: unknown, sessionDates: Map<number, string>, to
       guardianName: str(p.guardianName, 120),
       guardianRelationship: str(p.guardianRelationship, 60),
       guardianSignature: str(p.guardianSignature, 120),
+      photoConsent: p.photoConsent === true,
       sessionIds,
     };
     if (!v.fullName) errors[k('fullName')] = 'Enter the participant’s full name.';

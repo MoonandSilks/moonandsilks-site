@@ -1,4 +1,7 @@
-// Client side of /book: cart, waivers and payment in three steps. The server re-validates everything.
+// Client side of /book: cart, waivers and payment in three steps. The server re-validates everything
+// and alone decides the price; the prices shown here are a preview from the same shared function.
+import { priceSessions } from '../lib/pricing';
+
 type Session = {
   id: number;
   date: string;
@@ -8,6 +11,8 @@ type Session = {
   ageMin: number | null;
   ageMax: number | null;
   priceCents: number;
+  kind: string;
+  time: string;
   spotsLeft: number;
   past: boolean;
   closed: boolean;
@@ -19,6 +24,7 @@ type Config = {
   cardEnabled: boolean;
   waiverVersion: string;
   today: string;
+  discountPercent: number;
 };
 
 const ACK_KEYS = ['read_understood', 'asked_questions', 'understand_risks', 'voluntary', 'accept_responsibility', 'follow_instructions', 'statutory_rights'];
@@ -44,7 +50,6 @@ export function initBooking() {
   if (!form || !cfgEl) return;
   const cfg = JSON.parse(cfgEl.textContent || '{}') as Config;
   const byId = new Map(cfg.sessions.map((s) => [s.id, s]));
-  const unitPrice = cfg.sessions[0]?.priceCents ?? 2000;
   form.hidden = false;
 
   const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = form) => root.querySelector<T>(sel);
@@ -112,10 +117,18 @@ export function initBooking() {
     const i = counter++;
     const el = clone(tplP, i);
     const list = $('.class-list', el)!;
-    list.innerHTML = cfg.sessions
-      .map((s) => {
-        const id = `p${i}-s${s.id}`;
-        return `<div class="check" data-session="${s.id}"><input type="checkbox" id="${id}" value="${s.id}" ${s.spotsLeft === 0 ? 'disabled' : ''}/><label for="${id}">${esc(s.label)} <span class="hint" data-left></span></label></div>`;
+    const GROUP_TITLES: Record<string, string> = { class: 'Saturday classes', summer: 'Summer Holiday Workshops', term: 'Term 1 2027 (6-week blocks)' };
+    list.innerHTML = ['class', 'summer', 'term']
+      .map((kind) => {
+        const rows = cfg.sessions.filter((s) => s.kind === kind);
+        if (!rows.length) return '';
+        const boxes = rows
+          .map((s) => {
+            const id = `p${i}-s${s.id}`;
+            return `<div class="check" data-session="${s.id}"><input type="checkbox" id="${id}" value="${s.id}" ${s.spotsLeft === 0 ? 'disabled' : ''}/><label for="${id}">${esc(s.label)} — ${aud(s.priceCents)} <span class="hint" data-left></span></label></div>`;
+          })
+          .join('');
+        return `<p class="class-group">${GROUP_TITLES[kind] ?? esc(kind)}</p>${boxes}`;
       })
       .join('');
     pList.appendChild(el);
@@ -136,6 +149,18 @@ export function initBooking() {
     participantEls().forEach((p) => selectedSessions(p).forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1)));
     return counts;
   }
+
+  /** Every chosen session with its price for that person, after the Summer multi-session discount. */
+  function cartLines() {
+    return participantEls().flatMap((p) => {
+      const name = val(p, `p${idx(p)}.fullName`) || `Participant ${$('.pnum', p)!.textContent}`;
+      const chosen = selectedSessions(p).map((id) => ({ sessionId: id, kind: byId.get(id)!.kind, priceCents: byId.get(id)!.priceCents }));
+      return priceSessions(chosen).map((l) => ({ name, ...l, session: byId.get(l.sessionId)! }));
+    });
+  }
+  const cartNet = () => cartLines().reduce((sum, l) => sum + l.unitCents, 0);
+  const lineText = (l: ReturnType<typeof cartLines>[number]) =>
+    l.discounted ? `${aud(l.unitCents)} <span class="hint">(${aud(l.listCents)} less ${cfg.discountPercent}% multi-session discount)</span>` : aud(l.unitCents);
 
   function refreshCart() {
     const counts = cartCounts();
@@ -166,14 +191,11 @@ export function initBooking() {
       warn.innerHTML = msgs.map((m) => `<p class="warn">${m}</p>`).join('');
     });
 
-    const net = [...counts.entries()].reduce((sum, [id, n]) => sum + n * byId.get(id)!.priceCents, 0);
-    const spots = [...counts.values()].reduce((a, b) => a + b, 0);
-    const lines = participantEls().flatMap((p) => {
-      const name = val(p, `p${idx(p)}.fullName`) || `Participant ${$('.pnum', p)!.textContent}`;
-      return selectedSessions(p).map((id) => `<li>${esc(name)} — ${esc(byId.get(id)!.label)}</li>`);
-    });
-    $('#cart-summary')!.innerHTML = spots
-      ? `<strong>Your booking</strong><ul>${lines.join('')}</ul>${spots} ${spots === 1 ? 'spot' : 'spots'} × ${aud(unitPrice)} = <strong>${aud(net)}</strong>`
+    const all = cartLines();
+    const net = cartNet();
+    const lines = all.map((l) => `<li>${esc(l.name)} — ${esc(l.session.label)}: ${lineText(l)}</li>`);
+    $('#cart-summary')!.innerHTML = all.length
+      ? `<strong>Your booking</strong><ul>${lines.join('')}</ul>Total <strong>${aud(net)}</strong>`
       : '';
     refreshPayment();
   }
@@ -258,16 +280,18 @@ export function initBooking() {
     return Math.ceil((net + cfg.feeFixedCents) / (1 - cfg.feePercent / 100)) - net;
   }
   function refreshPayment() {
-    const counts = cartCounts();
-    const spots = [...counts.values()].reduce((a, b) => a + b, 0);
-    const net = [...counts.entries()].reduce((sum, [id, n]) => sum + n * byId.get(id)!.priceCents, 0);
+    const all = cartLines();
+    const spots = all.length;
+    const net = cartNet();
     const box = $('#pay-summary')!;
     const btn = $<HTMLButtonElement>('#submit-btn')!;
     if (!spots) {
       box.innerHTML = '';
       return;
     }
-    const base = `<tr><td>${spots} ${spots === 1 ? 'session' : 'sessions'} × ${aud(unitPrice)}</td><td>${aud(net)}</td></tr>`;
+    const base = all
+      .map((l) => `<tr><td>${esc(l.name)} — ${esc(l.session.label)}${l.discounted ? ` (${cfg.discountPercent}% multi-session discount)` : ''}</td><td>${aud(l.unitCents)}</td></tr>`)
+      .join('');
     const s = surcharge(net);
     box.innerHTML = `<table>${base}<tr><td>Card surcharge</td><td>${aud(s)}</td></tr><tr class="total"><td>Total to pay now</td><td>${aud(net + s)}</td></tr></table>`;
     btn.textContent = `Pay ${aud(net + s)} by card`;
@@ -390,6 +414,7 @@ export function initBooking() {
         guardianName: minor ? val(w, `p${i}.guardianName`) : '',
         guardianRelationship: minor ? val(w, `p${i}.guardianRelationship`) : '',
         guardianSignature: minor ? val(w, `p${i}.guardianSignature`) : '',
+        photoConsent: field(w, `p${i}.photoConsent`)!.checked,
       };
     });
     // Server keys use the position in this list; map them back to our stable indexes.

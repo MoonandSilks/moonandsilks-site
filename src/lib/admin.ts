@@ -46,6 +46,8 @@ export async function roster(sessionId: number, includeInactive = false) {
       bookerName: bookings.bookerName,
       bookerEmail: bookings.bookerEmail,
       bookerPhone: bookings.bookerPhone,
+      photoConsent: bookings.photoConsent,
+      priceCents: bookings.priceCents,
       participantId: participants.id,
       fullName: participants.fullName,
       dateOfBirth: participants.dateOfBirth,
@@ -177,6 +179,7 @@ export async function rosterCsv(sessionId?: number) {
     'session_date', 'session_time', 'age_group', 'participant_full_name', 'date_of_birth', 'age_on_class_date', 'phone', 'email',
     'emergency_contact_name', 'emergency_contact_phone', 'health_notes', 'waiver_status', 'payment_status', 'booking_status',
     'booker_name', 'booker_email', 'booker_phone', 'guardian_name', 'guardian_relationship', 'source', 'notes',
+    'photo_consent', 'price_paid',
   ];
   const out: unknown[][] = [];
   for (const s of sessions) {
@@ -186,7 +189,7 @@ export async function rosterCsv(sessionId?: number) {
         perthDate(s.startsAt), formatTime(s.startsAt), s.ageGroup, r.fullName, r.dateOfBirth, r.age, r.phone, r.email,
         r.emergencyName, r.emergencyPhone, r.healthNotes ?? (r.healthNone ? 'None (declared)' : ''), waiverLabel(r.waiverStatus),
         paymentLabel(r.paymentStatus), r.status, r.bookerName, r.bookerEmail, r.bookerPhone, r.guardianName, r.guardianRelationship,
-        r.source, r.notes,
+        r.source, r.notes, r.photoConsent ? 'yes' : 'no', r.priceCents === null ? '' : (r.priceCents / 100).toFixed(2),
       ]);
     }
   }

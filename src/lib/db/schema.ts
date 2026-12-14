@@ -26,6 +26,12 @@ export const classSessions = pgTable('class_sessions', {
   priceCents: integer('price_cents').notNull().default(2000),
   /** Closed to new public bookings (set in /admin). Existing bookings stay. */
   closed: boolean('closed').notNull().default(false),
+  /** class = weekly Saturday class; summer = Summer Holiday session (multi-session discount); term = 6-week block. */
+  kind: text('kind').notNull().default('class'),
+  /** tamarins | lemurs | monkeys, for the description on /book. */
+  programme: text('programme'),
+  /** Term blocks: the dates the block runs on. */
+  detail: text('detail'),
 });
 
 /** Exact waiver wording, keyed by version, so every signature points at the words it agreed to. */
@@ -120,6 +126,10 @@ export const bookings = pgTable(
     bookerEmail: text('booker_email'),
     bookerPhone: text('booker_phone'),
     notes: text('notes'),
+    /** What this booking was charged, in cents (after any Summer multi-session discount). null for admin/imported spots. */
+    priceCents: integer('price_cents'),
+    /** Optional consent to photos and social media posts, ticked beside the waiver. */
+    photoConsent: boolean('photo_consent').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
   },

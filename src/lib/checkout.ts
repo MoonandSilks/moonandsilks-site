@@ -5,6 +5,7 @@ import { formatDayShort, formatTime, perthDate, perthStamp } from './dates';
 import { getDb, schema } from './db/client';
 import { env, HOLD_MINUTES } from './env';
 import { cardSurchargeCents } from './money';
+import { MULTI_SESSION_DISCOUNT_PERCENT, priceSessions, totalCents } from './pricing';
 import { expireCheckoutSessions, getStripe } from './stripe';
 import { isMinorForSessions, type BookingInput } from './validate';
 import { WAIVER_TEXT, WAIVER_VERSION } from './waiver-text';
@@ -30,12 +31,15 @@ export async function createWebBooking(input: BookingInput, opts: { ip: string |
   const { rows: sessions, dates } = await sessionDateMap();
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const requested = new Map<number, number>();
+  // The server alone decides what is charged: each person's Summer sessions get the multi-session discount.
+  const priced = input.participants.map((p) =>
+    priceSessions(p.sessionIds.map((id) => ({ sessionId: id, kind: byId.get(id)!.kind, priceCents: byId.get(id)!.priceCents }))),
+  );
   let netCents = 0;
-  for (const p of input.participants)
-    for (const id of p.sessionIds) {
-      requested.set(id, (requested.get(id) ?? 0) + 1);
-      netCents += byId.get(id)!.priceCents;
-    }
+  input.participants.forEach((p, i) => {
+    for (const id of p.sessionIds) requested.set(id, (requested.get(id) ?? 0) + 1);
+    netCents += totalCents(priced[i]);
+  });
   const surchargeCents = cardSurchargeCents(netCents, env.feePercent, env.feeFixedCents);
   const now = new Date();
   const holdExpiresAt = new Date(now.getTime() + HOLD_MINUTES * 60_000);
@@ -60,7 +64,8 @@ export async function createWebBooking(input: BookingInput, opts: { ip: string |
       })
       .returning({ id: orders.id });
 
-    for (const p of input.participants) {
+    for (const [pi, p] of input.participants.entries()) {
+      const unitBySession = new Map(priced[pi].map((l) => [l.sessionId, l.unitCents]));
       const under18 = isMinorForSessions(p.dateOfBirth, p.sessionIds, dates);
       const [person] = await tx
         .insert(participants)
@@ -93,6 +98,7 @@ export async function createWebBooking(input: BookingInput, opts: { ip: string |
             emergencyPhone: p.emergencyPhone,
             healthNotes: p.healthNone ? null : p.healthNotes,
             healthNone: p.healthNone,
+            photoConsent: p.photoConsent,
           },
           acknowledgements: p.acknowledgements,
           participantSignature: p.signature,
@@ -116,6 +122,8 @@ export async function createWebBooking(input: BookingInput, opts: { ip: string |
           waiverStatus: 'online',
           holdExpiresAt,
           source: 'web',
+          priceCents: unitBySession.get(sessionId)!,
+          photoConsent: p.photoConsent,
           bookerName: input.booker.name,
           bookerEmail: input.booker.email,
           bookerPhone: input.booker.phone,
@@ -127,17 +135,27 @@ export async function createWebBooking(input: BookingInput, opts: { ip: string |
 
   // Hold is in place; now open hosted Checkout. Card details never touch this site.
   try {
-    const lineItems = [...requested.entries()].map(([id, qty]) => {
-      const s = byId.get(id)!;
-      const names = input.participants.filter((p) => p.sessionIds.includes(id)).map((p) => p.fullName);
+    // One line per session and unit price, so a discounted Summer session shows as its own line.
+    const groups = new Map<string, { id: number; unitCents: number; discounted: boolean; names: string[] }>();
+    input.participants.forEach((p, i) => {
+      for (const l of priced[i]) {
+        const key = `${l.sessionId}:${l.unitCents}`;
+        const g = groups.get(key) ?? { id: l.sessionId, unitCents: l.unitCents, discounted: l.discounted, names: [] };
+        g.names.push(p.fullName);
+        groups.set(key, g);
+      }
+    });
+    const lineItems = [...groups.values()].map((g) => {
+      const s = byId.get(g.id)!;
+      const when = s.kind === 'term' ? `Term 1 2027 6-week block, ${s.detail}` : `${formatDayShort(s.startsAt)}, ${formatTime(s.startsAt)}`;
       return {
-        quantity: qty,
+        quantity: g.names.length,
         price_data: {
           currency: 'aud',
-          unit_amount: s.priceCents,
+          unit_amount: g.unitCents,
           product_data: {
-            name: `${formatDayShort(s.startsAt)}, ${formatTime(s.startsAt)} — ${s.ageGroup}`,
-            description: `Aerial & circus class at NDHS, Bishop Street, Nannup. ${names.join(', ')}`.slice(0, 500),
+            name: `${when} — ${s.ageGroup}${g.discounted ? ` (${MULTI_SESSION_DISCOUNT_PERCENT}% multi-session discount)` : ''}`.slice(0, 250),
+            description: `Aerial & circus class at NDHS, Bishop Street, Nannup. ${g.names.join(', ')}`.slice(0, 500),
           },
         },
       };
