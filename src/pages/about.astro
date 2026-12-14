@@ -1,28 +1,51 @@
 ---
 import Base from '../layouts/Base.astro';
 
-// Photo slot: add the file to public/ and set e.g. { src: '/about.webp', width: 600, height: 750, alt: '…' }.
-type Photo = { src: string; width: number; height: number; alt: string };
-const photo = null as Photo | null;
+// Photos supplied by Natascha (issue #3, 14 Dec 2026). Files are made by scripts/make-about-photos.mjs.
+type Photo = { n: number; w: number; h: number; w480: number; h480: number; alt: string };
+const photos: Photo[] = [
+  { n: 1, w: 532, h: 800, w480: 480, h480: 722, alt: 'A performer in a red costume on a dark stage, looking up as she holds a long white aerial silk lit from behind.' },
+  { n: 2, w: 800, h: 1037, w480: 480, h480: 622, alt: 'An instructor hangs upside down in blue aerial silks and holds a child by the feet, who hangs upside down below her.' },
+  { n: 3, w: 800, h: 857, w480: 480, h480: 514, alt: 'Two children in Moon and Silks T-shirts sit side by side on an aerial hoop, seen from behind.' },
+  { n: 4, w: 800, h: 972, w480: 480, h480: 583, alt: 'An instructor hangs upside down in blue aerial silks holding a smiling child by the feet.' },
+  { n: 5, w: 578, h: 640, w480: 480, h480: 531, alt: 'An instructor and a child hang upside down together in purple aerial silks in a large hall, both smiling.' },
+];
+const [portrait, ...gallery] = photos;
+const img = (p: Photo, sizes: string) => ({
+  src: `/about/about-${p.n}-800.webp`,
+  srcset: `/about/about-${p.n}-480.webp ${p.w480}w, /about/about-${p.n}-800.webp ${p.w}w`,
+  sizes,
+  width: p.w,
+  height: p.h,
+  alt: p.alt,
+});
+const lead = img(portrait, '(min-width: 768px) 360px, 90vw');
 ---
 
 <Base title="About" description="Meet the instructor behind Moon and Silks Circus Co and find out what aerial silk classes feel like.">
   <section class="section">
-    <div class:list={['wrap', { about: photo }]}>
-      {
-        photo && (
-          <figure class="portrait">
-            <img class="frame" src={photo.src} width={photo.width} height={photo.height} alt={photo.alt} />
-          </figure>
-        )
-      }
+    <div class="wrap about">
+      <figure class="portrait">
+        <img class="frame" {...lead} loading="eager" decoding="async" />
+      </figure>
       <div>
         <h1>About</h1>
         <p>
-          With 15 years of experience in ballet and dance, my passion for movement, artistry and performance has always been a huge part of who I am. Over time, I transitioned from the world of traditional dance into the exciting world of aerial arts, beginning with aerial silks before expanding my skills to include lyra and flying trapeze. My journey has allowed me to combine my dance foundations with strength, creativity and a love for exploring new ways to move, express and perform in the air.
+          I'm Natascha! Along with loving being a mum, I have always been passionate about working with children in a creative and joyful capacity! With 15 years of experience in ballet and dance, my love for movement, artistry and performance has always been a huge part of who I am. Over time, I transitioned from the world of traditional dance into the exciting world of aerial arts, beginning with aerial silks before expanding my skills to include lyra and flying trapeze. My journey has allowed me to combine my dance foundations with strength, creativity and a love for exploring new ways to move, express and perform in the air, and to share this with kids, teens and adults!
         </p>
         <p><a class="btn" href="/book">Book a class</a></p>
       </div>
+    </div>
+    <div class="wrap">
+      <ul class="gallery">
+        {
+          gallery.map((p) => (
+            <li>
+              <img class="frame" {...img(p, '(min-width: 768px) 25vw, (min-width: 480px) 45vw, 90vw')} loading="lazy" decoding="async" />
+            </li>
+          ))
+        }
+      </ul>
     </div>
   </section>
 </Base>
@@ -50,5 +73,26 @@ const photo = null as Photo | null;
     height: auto;
     object-fit: cover;
     border-radius: calc(var(--radius) - 4px);
+  }
+  .gallery {
+    list-style: none;
+    margin: 2.5rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 480px) {
+    .gallery {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  @media (min-width: 768px) {
+    .gallery {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+  .gallery .frame {
+    max-width: none;
   }
 </style>
