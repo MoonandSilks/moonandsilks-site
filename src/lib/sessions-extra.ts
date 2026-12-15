@@ -19,7 +19,9 @@ type Row = {
 
 const at = (date: string, time: string) => new Date(`${date}T${time}:00+08:00`);
 
-/** Summer: 12 places per session. $15 Tiny Tamarins, $20 Little Lemurs and Mighty Monkeys. */
+/** Summer: 12 places per session, 10 for Mighty Monkeys (teens and adults). $15 Tiny Tamarins, $20 Little Lemurs and Mighty Monkeys. */
+export const SUMMER_CAPACITY = 12;
+export const SUMMER_MONKEYS_CAPACITY = 10;
 const SUMMER_DATES = ['2026-12-21', '2027-01-22', '2027-01-23'];
 const SUMMER_SLOTS = [
   { time: '09:00', min: 40, programme: 'tamarins', ageGroup: 'Tiny Tamarins (ages 2–4)', ageMin: 2, ageMax: 4, priceCents: 1500 },
@@ -38,7 +40,7 @@ export const SUMMER_SESSIONS: Row[] = SUMMER_DATES.flatMap((date) =>
     ageGroup: s.ageGroup,
     ageMin: s.ageMin,
     ageMax: s.ageMax,
-    capacity: 12,
+    capacity: s.programme === 'monkeys' ? SUMMER_MONKEYS_CAPACITY : SUMMER_CAPACITY,
     priceCents: s.priceCents,
     kind: 'summer' as const,
     programme: s.programme,

@@ -1,13 +1,15 @@
 ---
 import Base from '../layouts/Base.astro';
-import { formatTime } from '../lib/dates';
+import { formatTime, isSessionFinished } from '../lib/dates';
 import { SEED_SESSIONS } from '../lib/sessions-seed';
 
 // One card per age group, from the class data the database is seeded with.
 const formatDuration = (min: number) =>
   min % 60 === 0 ? `${min / 60} ${min === 60 ? 'hour' : 'hours'}` : `${min} minutes`;
 const formatPrice = (cents: number) => (cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`);
-const classes = [...new Map(SEED_SESSIONS.map((s) => [s.ageGroup, s])).values()].map((s) => ({
+// Only weekly classes that have not finished yet; finished ones are not advertised.
+const upcoming = SEED_SESSIONS.filter((s) => !isSessionFinished(s.startsAt, s.durationMin));
+const classes = [...new Map(upcoming.map((s) => [s.ageGroup, s])).values()].map((s) => ({
   title: s.ageGroup,
   text: `Saturdays at ${formatTime(s.startsAt)}.`,
   details: `${formatDuration(s.durationMin)}, ${formatPrice(s.priceCents)}`,
@@ -37,6 +39,7 @@ const classes = [...new Map(SEED_SESSIONS.map((s) => [s.ageGroup, s])).values()]
   <section class="section section--blue" aria-labelledby="classes-heading">
     <div class="wrap">
       <h2 id="classes-heading">Classes</h2>
+      {classes.length === 0 && <p><a class="btn" href="/book">See what is on and book</a></p>}
       <ul class="cards">
         {
           classes.map((c) => (

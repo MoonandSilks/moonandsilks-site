@@ -44,6 +44,11 @@ export function perthStamp(d: Date): string {
   );
 }
 
+/** True once a session has ended (startsAt + durationMin has passed). Used to hide it from the public booking page. */
+export function isSessionFinished(startsAt: Date, durationMin: number, now: Date = new Date()): boolean {
+  return startsAt.getTime() + durationMin * 60_000 <= now.getTime();
+}
+
 export function isIsoDate(s: unknown): s is string {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);

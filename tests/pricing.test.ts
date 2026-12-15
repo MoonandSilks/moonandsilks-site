@@ -49,5 +49,29 @@ describe('summer multi-session pricing', () => {
     assert.deepEqual(lines.map((l) => l.unitCents), [12000, 2000, 1050]);
   });
 
+  // The discount is per person: checkout.ts calls priceSessions once per participant.
+  test('two people each booking two Summer sessions each get their own full price plus one discounted', () => {
+    const person = (a: number, b: number) => totalCents(priceSessions([s(a, 2000), s(b, 2000)]));
+    assert.equal(person(1, 2), 2000 + 1400);
+    assert.equal(person(3, 4), 2000 + 1400); // the second person is not full price just because the first already has one
+  });
+
+  test('one person booking one Summer session gets no discount', () => {
+    const [l] = priceSessions([s(7, 2000)]);
+    assert.equal(l.unitCents, 2000);
+    assert.equal(l.discounted, false);
+  });
+
+  test('Term 1 blocks never get the discount, even several for one person', () => {
+    const lines = priceSessions([s(1, 12000, 'term'), s(2, 12000, 'term'), s(3, 9000, 'term')]);
+    assert.deepEqual(lines.map((l) => l.unitCents), [12000, 12000, 9000]);
+  });
+
+  test('Tamarins ($15) + Lemurs ($20) for one person pays $20 + $10.50', () => {
+    const lines = priceSessions([s(1, 1500), s(2, 2000)]);
+    assert.deepEqual(lines.map((l) => l.unitCents), [1050, 2000]);
+    assert.equal(totalCents(lines), 3050);
+  });
+
   test('nothing chosen costs nothing', () => assert.equal(totalCents(priceSessions([])), 0));
 });
