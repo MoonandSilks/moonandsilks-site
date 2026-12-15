@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import WaiverText from '../components/WaiverText.astro';
 import { getSchedule, releaseExpiredHolds } from '../lib/booking';
-import { formatDay, formatDayShort, formatTime, perthDate } from '../lib/dates';
+import { formatDay, formatDayShort, formatTime, isSessionFinished, perthDate } from '../lib/dates';
 import { env } from '../lib/env';
 import { formatAud } from '../lib/money';
 import { expireCheckoutSessions, stripeEnabled } from '../lib/stripe';
@@ -26,7 +26,8 @@ try {
 }
 
 const now = new Date();
-const sessions = schedule.map((s) => {
+// Finished sessions are hidden here and from the booking script. Rows stay in the database and in /admin.
+const sessions = schedule.filter((s) => !isSessionFinished(s.startsAt, s.durationMin, now)).map((s) => {
   const time = formatTime(s.startsAt);
   const term = s.kind === 'term';
   return {
@@ -50,7 +51,7 @@ const sessions = schedule.map((s) => {
 });
 const sections = [
   { kind: 'class', title: 'Saturday classes', blurb: `${formatAud(2000)} per participant per one-hour session, up to 10 people per class.` },
-  { kind: 'summer', title: 'Summer Holiday Workshops', blurb: `Tiny Tamarins ${formatAud(1500)}, Little Lemurs ${formatAud(2000)}, Mighty Monkeys ${formatAud(2000)} per session, up to 12 per session.` },
+  { kind: 'summer', title: 'Summer Holiday Workshops', blurb: `Tiny Tamarins ${formatAud(1500)}, Little Lemurs ${formatAud(2000)}, Mighty Monkeys ${formatAud(2000)} per session. Up to 12 per session for Tiny Tamarins and Little Lemurs, and up to 10 for Mighty Monkeys.` },
   { kind: 'term', title: 'Term 1 2027', blurb: `Six-week blocks, booked and paid as one block. Tiny Tamarins ${formatAud(9000)} (up to 10), Little Lemurs ${formatAud(12000)} and Mighty Monkeys ${formatAud(12000)} (up to 8).` },
 ].map((sec) => {
   const rows = sessions.filter((x) => x.kind === sec.kind);
@@ -90,7 +91,7 @@ const signing = waiverSigningText();
                   <p class="muted">{sec.blurb}</p>
                   {sec.kind === 'summer' && (
                     <p class="discount" data-testid="discount-note">
-                      Booking more than one Summer Holiday session? The first session is full price and every extra session is {MULTI_SESSION_DISCOUNT_PERCENT}% off.
+                      Booking more than one Summer Holiday session for the same person? Their first session is full price and each extra session for that person is {MULTI_SESSION_DISCOUNT_PERCENT}% off. Each person is priced separately.
                     </p>
                   )}
                   {sec.programmes.map((p) => (
@@ -134,7 +135,7 @@ const signing = waiverSigningText();
               {/* Step 1: who and which classes */}
               <section class="step" data-step="1" aria-labelledby="h-step-1">
                 <h2 id="h-step-1" tabindex="-1">Who’s coming?</h2>
-                <p class="muted">Add each participant and tick their classes. You can book several people and several Saturdays at once.</p>
+                <p class="muted">Add each participant and tick their classes. You can book several people and several sessions at once.</p>
                 <div id="participants" />
                 <button type="button" class="btn btn--ghost" id="add-participant">Add another participant</button>
                 <div class="cart" id="cart-summary" aria-live="polite" />
