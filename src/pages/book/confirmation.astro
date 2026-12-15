@@ -58,7 +58,9 @@ const pending = s?.status === 'pending';
                 <ul>
                   {s.lines.map((l) => (
                     <li>
-                      <strong>{l.participant}</strong> — {formatDay(l.startsAt)}, {formatTime(l.startsAt)} ({l.ageGroup})
+                      <strong>{l.participant}</strong> —{' '}
+                      {l.kind === 'term' ? `Term 1 2027 6-week block, ${l.detail}` : formatDay(l.startsAt)}, {formatTime(l.startsAt)} ({l.ageGroup}){' '}
+                      — {formatAud(l.priceCents)}{l.priceCents < l.listPriceCents ? ' (30% off)' : ''}
                     </li>
                   ))}
                 </ul>

@@ -27,6 +27,10 @@ export type ScheduleRow = {
   capacity: number;
   priceCents: number;
   closed: boolean;
+  kind: string;
+  programme: string | null;
+  detail: string | null;
+  durationMin: number;
   taken: number;
   spotsLeft: number;
 };
@@ -44,6 +48,10 @@ export async function getSchedule(): Promise<ScheduleRow[]> {
       capacity: classSessions.capacity,
       priceCents: classSessions.priceCents,
       closed: classSessions.closed,
+      kind: classSessions.kind,
+      programme: classSessions.programme,
+      detail: classSessions.detail,
+      durationMin: classSessions.durationMin,
       taken: sql<number>`(select count(*)::int from bookings b where b.session_id = class_sessions.id and (b.status = 'confirmed' or (b.status = 'held' and b.hold_expires_at > now())))`,
     })
     .from(classSessions)
@@ -181,7 +189,10 @@ export async function getOrderSummary(token: string) {
       participant: schema.participants.fullName,
       startsAt: classSessions.startsAt,
       ageGroup: classSessions.ageGroup,
-      priceCents: classSessions.priceCents,
+      kind: classSessions.kind,
+      detail: classSessions.detail,
+      priceCents: sql<number>`coalesce(${bookings.priceCents}, ${classSessions.priceCents})`,
+      listPriceCents: classSessions.priceCents,
       status: bookings.status,
       paymentStatus: bookings.paymentStatus,
     })

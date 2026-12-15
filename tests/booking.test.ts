@@ -23,7 +23,8 @@ const { importCsv } = await import('../src/lib/importer');
 const { addConfirmedBooking, cancelBooking, roster, rosterCsv, sessionsOverview, setSessionClosed } = await import('../src/lib/admin');
 const { waiverPdf } = await import('../src/lib/pdf');
 const { rateLimit } = await import('../src/lib/ratelimit');
-const { perthDate } = await import('../src/lib/dates');
+const { perthDate, perthTime24 } = await import('../src/lib/dates');
+const { SUMMER_SESSIONS, TERM1_SESSIONS } = await import('../src/lib/sessions-extra');
 const { WAIVER_TEXT, WAIVER_VERSION } = await import('../src/lib/waiver-text');
 const { createHash } = await import('node:crypto');
 const { readFileSync } = await import('node:fs');
@@ -40,7 +41,7 @@ const acks = {
 const person = (name: string, dob: string, sessionIds: number[], extra: Record<string, unknown> = {}) => ({
   fullName: name, dateOfBirth: dob, phone: '0400 000 000', email: 'parent@example.com', emergencyName: 'Sam Example',
   emergencyPhone: '0400 111 111', healthNotes: '', healthNone: true, acknowledgements: acks, signature: name,
-  guardianName: 'Pat Example', guardianRelationship: 'Parent', guardianSignature: 'Pat Example', sessionIds, ...extra,
+  guardianName: 'Pat Example', guardianRelationship: 'Parent', guardianSignature: 'Pat Example', photoConsent: false, sessionIds, ...extra,
 });
 const booker = { name: 'Pat Example', email: 'pat@example.com', phone: '0400 222 222' };
 // Stripe is stubbed: Checkout sessions are fake, and payment is simulated by confirming via the webhook path.
@@ -401,5 +402,155 @@ describe('rate limiting', () => {
   test('concurrent hits are counted exactly', async () => {
     const results = await Promise.all(Array.from({ length: 12 }, () => rateLimit('t', '198.51.100.7', 10, 600)));
     assert.equal(results.filter((r) => r.ok).length, 10);
+  });
+});
+
+describe('Summer Holiday sessions and Term 1 2027 blocks', () => {
+  const sid = new Map<string, number>();
+  type Params = { line_items: { quantity: number; price_data: { unit_amount: number; product_data: { name: string } } }[] };
+  const stripeCalls: Params[] = [];
+  const stubbed = getStripe().checkout.sessions.create;
+  const summerId = (date: string, time: string) => sid.get(`summer-${date}-${time}`)!;
+  const [TT_AM, LL_AM, MM_AM, TT_PM] = ['0900', '0945', '1100', '1400'];
+
+  before(async () => {
+    // Real dates may be past by the time this runs; shift whole weeks so the sessions are bookable.
+    const all = [...SUMMER_SESSIONS, ...TERM1_SESSIONS];
+    const earliest = Math.min(...all.map((s) => s.startsAt.getTime()));
+    const WEEK = 7 * 86_400_000;
+    const shift = earliest > Date.now() + 86_400_000 ? 0 : Math.ceil((Date.now() - earliest) / WEEK + 1) * WEEK;
+    for (const s of all) await db.insert(schema.classSessions).values({ ...s, startsAt: new Date(s.startsAt.getTime() + shift) });
+    for (const r of await db.select().from(schema.classSessions)) sid.set(r.slug, r.id);
+    getStripe().checkout.sessions.create = (async (params: Params) => {
+      stripeCalls.push(params);
+      return (stubbed as unknown as (p: Params) => Promise<unknown>)(params);
+    }) as never;
+  });
+  beforeEach(() => {
+    stripeCalls.length = 0;
+  });
+  after(async () => {
+    getStripe().checkout.sessions.create = stubbed;
+    await db.execute(sql`truncate bookings, waivers, participants, orders restart identity cascade`);
+    await db.execute(sql`delete from class_sessions where kind <> 'class'`);
+  });
+
+  test('the sessions match the flyer and the schedule', () => {
+    assert.equal(SUMMER_SESSIONS.length, 18);
+    assert.ok(SUMMER_SESSIONS.every((s) => s.capacity === 12 && s.kind === 'summer'));
+    assert.deepEqual([...new Set(SUMMER_SESSIONS.map((s) => perthDate(s.startsAt)))], ['2026-12-21', '2027-01-22', '2027-01-23']);
+    // Natascha's updated times, in order: Tiny Tamarins, Little Lemurs, Mighty Monkeys, then the afternoon.
+    const day = SUMMER_SESSIONS.slice(0, 6).map((s) => [s.programme, perthTime24(s.startsAt), s.durationMin, s.priceCents]);
+    assert.deepEqual(day, [
+      ['tamarins', '09:00', 40, 1500], ['lemurs', '09:45', 75, 2000], ['monkeys', '11:00', 90, 2000],
+      ['tamarins', '14:00', 40, 1500], ['lemurs', '14:45', 75, 2000], ['monkeys', '16:00', 90, 2000],
+    ]);
+    assert.equal(TERM1_SESSIONS.length, 4);
+    assert.deepEqual(
+      TERM1_SESSIONS.map((s) => [s.programme, perthDate(s.startsAt), perthTime24(s.startsAt), s.capacity, s.priceCents]),
+      [['lemurs', '2027-02-12', '15:45', 8, 12000], ['monkeys', '2027-02-12', '17:00', 8, 12000], ['tamarins', '2027-02-13', '09:00', 10, 9000], ['lemurs', '2027-02-13', '09:50', 8, 12000]],
+    );
+  });
+
+  test('several Summer sessions in one checkout: first full price, others 30% off, stored and sent to Stripe', async () => {
+    const d = perthDate(SUMMER_SESSIONS[0].startsAt);
+    const r = await startBooking([person('Casey', '2018-06-01', [summerId(d, TT_AM), summerId(d, LL_AM), summerId(d, MM_AM)])]);
+    const [order] = await db.select().from(schema.orders);
+    assert.equal(order.netCents, 2000 + 1400 + 1050, '$20 full, $20 and $15 each 30% off');
+    const rows = await db.select().from(schema.bookings);
+    assert.deepEqual(rows.map((b) => b.priceCents!).sort((a, b) => a - b), [1050, 1400, 2000]);
+    const items = stripeCalls[0].line_items;
+    const sessionLines = items.filter((l) => !l.price_data.product_data.name.startsWith('Card surcharge'));
+    assert.deepEqual(sessionLines.map((l) => l.price_data.unit_amount).sort((a, b) => a - b), [1050, 1400, 2000]);
+    assert.equal(sessionLines.filter((l) => l.price_data.product_data.name.includes('30% multi-session discount')).length, 2);
+    assert.equal(order.totalCents, order.netCents + order.surchargeCents);
+    assert.ok(r.redirect.startsWith('https://checkout.stripe.test/'));
+  });
+
+  test('each person gets their own full-price session; a single session is never discounted', async () => {
+    const d = perthDate(SUMMER_SESSIONS[0].startsAt);
+    await startBooking([person('Ari', '2018-06-01', [summerId(d, LL_AM)]), person('Bo', '2016-05-05', [summerId(d, LL_AM)])]);
+    assert.deepEqual((await db.select().from(schema.bookings)).map((b) => b.priceCents), [2000, 2000]);
+    assert.equal(stripeCalls[0].line_items[0].quantity, 2, 'same session and price shares one line');
+  });
+
+  test('the price is decided on the server; fields sent by the browser are ignored', () => {
+    const raw = { participants: [{ ...person('Dee', '2018-06-01', [1]), priceCents: 1, netCents: 1 }], booker, waiverVersion: WAIVER_VERSION, totalCents: 1 };
+    const { value } = parseBooking(raw, new Map([[1, '2027-01-22']]), '2026-12-14');
+    assert.ok(value);
+    assert.ok(!('priceCents' in value.participants[0]) && !('totalCents' in value));
+  });
+
+  test('Summer capacity is 12: the 13th booking is refused', async () => {
+    const id = summerId(perthDate(SUMMER_SESSIONS[0].startsAt), TT_PM);
+    for (let i = 0; i < 12; i++) await cash([person(`Tot ${i}`, '2023-03-03', [id])]);
+    assert.equal((await getSchedule()).find((s) => s.id === id)!.spotsLeft, 0);
+    await assert.rejects(startBooking([person('One Too Many', '2023-03-03', [id])]), SoldOutError);
+  });
+
+  test('Term 1: Little Lemurs and Mighty Monkeys stop at 8, Tiny Tamarins at 10', async () => {
+    for (const [slug, cap] of [['term1-2027-fri-1545-lemurs', 8], ['term1-2027-fri-1700-monkeys', 8], ['term1-2027-sat-0900-tamarins', 10]] as const) {
+      const id = sid.get(slug)!;
+      for (let i = 0; i < cap; i++) await cash([person(`${slug} ${i}`, '2010-01-01', [id])]);
+      await assert.rejects(startBooking([person(`${slug} extra`, '2010-01-01', [id])]), SoldOutError, slug);
+      assert.equal((await getSchedule()).find((s) => s.id === id)!.spotsLeft, 0);
+    }
+  });
+
+  test('a Term 1 block is one booking at the block price, with no discount', async () => {
+    const lemurs = sid.get('term1-2027-sat-0950-lemurs')!;
+    const tamarins = sid.get('term1-2027-sat-0900-tamarins')!;
+    await startBooking([person('Kit', '2019-02-02', [lemurs, tamarins])]);
+    const [order] = await db.select().from(schema.orders);
+    assert.equal(order.netCents, 12000 + 9000);
+    const rows = await db.select().from(schema.bookings);
+    assert.equal(rows.length, 2, 'one booking per block, not one per week');
+    assert.deepEqual(rows.map((b) => b.priceCents!).sort((a, b) => a - b), [9000, 12000]);
+    assert.ok(stripeCalls[0].line_items.some((l) => l.price_data.product_data.name.includes('Term 1 2027 6-week block')));
+  });
+
+  test('a Term 1 block that has started refuses web bookings', async () => {
+    const id = sid.get('term1-2027-fri-1545-lemurs')!;
+    const [{ startsAt }] = await db.select().from(schema.classSessions).where(eq(schema.classSessions.id, id));
+    await db.update(schema.classSessions).set({ startsAt: new Date(Date.now() - 60_000) }).where(eq(schema.classSessions.id, id));
+    try {
+      await assert.rejects(startBooking([person('Late', '2015-01-01', [id])]), SoldOutError);
+    } finally {
+      await db.update(schema.classSessions).set({ startsAt }).where(eq(schema.classSessions.id, id));
+    }
+  });
+
+  test('summer and Term 1 sessions can share one checkout; only Summer is discounted', async () => {
+    const d = perthDate(SUMMER_SESSIONS[0].startsAt);
+    await startBooking([person('Mix', '2015-01-01', [summerId(d, LL_AM), summerId(d, TT_AM), sid.get('term1-2027-fri-1545-lemurs')!])]);
+    const [order] = await db.select().from(schema.orders);
+    assert.equal(order.netCents, 2000 + 1050 + 12000);
+  });
+
+  test('photo consent is optional, stored with the booking, and shown on the roster and CSV', async () => {
+    const id = summerId(perthDate(SUMMER_SESSIONS[0].startsAt), MM_AM);
+    await cash([person('Says Yes', '1990-01-01', [id], { photoConsent: true }), person('Says No', '1991-01-01', [id], { photoConsent: false }), person('Unticked', '1992-01-01', [id])]);
+    const rows = await roster(id);
+    assert.deepEqual(rows.map((r) => [r.fullName, r.photoConsent]), [['Says No', false], ['Says Yes', true], ['Unticked', false]]);
+    const [w] = await db.select().from(schema.waivers).where(sql`fields->>'fullName' = 'Says Yes'`);
+    assert.equal((w.fields as Record<string, unknown>).photoConsent, true);
+    const csv = await rosterCsv(id);
+    assert.match(csv.split('\n')[0], /photo_consent/);
+    assert.match(csv, /Says Yes[^\n]*yes/);
+  });
+
+  test('photo consent defaults to false for an invalid value and never blocks a booking', () => {
+    const base = { participants: [person('Eve', '1990-01-01', [1])], booker, waiverVersion: WAIVER_VERSION };
+    const dates = new Map([[1, '2027-01-22']]);
+    assert.equal(parseBooking(base, dates, '2026-12-14').value?.participants[0].photoConsent, false);
+    const odd = { ...base, participants: [{ ...base.participants[0], photoConsent: 'yes' }] };
+    assert.equal(parseBooking(odd, dates, '2026-12-14').value?.participants[0].photoConsent, false);
+  });
+
+  test('order summary lists the price paid per session', async () => {
+    const d = perthDate(SUMMER_SESSIONS[0].startsAt);
+    const r = await cash([person('Fin', '2015-01-01', [summerId(d, LL_AM), summerId(d, TT_AM)])]);
+    const s = await getOrderSummary(r.token);
+    assert.deepEqual(s!.lines.map((l) => l.priceCents).sort((a, b) => a - b), [1050, 2000]);
   });
 });

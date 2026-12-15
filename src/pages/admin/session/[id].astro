@@ -58,6 +58,7 @@ const outOfBand = (age: number | null) =>
               {r.guardianName && <div class="hint">Guardian: {r.guardianName} ({r.guardianRelationship})</div>}
               {r.emergencyName && <div class="hint">Emergency: {r.emergencyName}, {r.emergencyPhone}</div>}
               {r.notes && <div class="hint">Note: {r.notes}</div>}
+              <div class="hint">Photos: {r.photoConsent ? 'consent given' : 'no consent'}</div>
             </td>
             <td>
               {r.age ?? '—'}

@@ -29,6 +29,13 @@
       "when": 1797030881744,
       "tag": "0003_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797290058434,
+      "tag": "0004_summer_term_photo_consent",
+      "breakpoints": true
     }
   ]
 }
