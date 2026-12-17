@@ -1,0 +1,110 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+  title="Booking, Cancellation and Refund Terms"
+  description="Booking, pricing, waiver, cancellation and refund terms for Moon and Silks Circus Co classes."
+>
+  <section class="section">
+    <div class="wrap">
+      <article class="policy">
+        <header class="policy-head">
+          <h1>Moon and Silks Circus Co: Booking, Cancellation and Refund Terms</h1>
+          <p class="muted updated">Last updated: 18 December 2026</p>
+        </header>
+
+        <h2>Booking your place</h2>
+        <ul>
+          <li>A place is confirmed once payment is complete and you receive our confirmation email.</li>
+          <li>While you pay, we hold your place for about 30 minutes. If payment isn't finished in that time, the place is released.</li>
+          <li>If your payment comes through after the class has filled, we refund it in full automatically.</li>
+        </ul>
+
+        <h2>Prices and discounts</h2>
+        <ul>
+          <li>Prices are in Australian dollars and include GST.</li>
+          <li>Card payments include a small surcharge that covers the card processing fee at cost. It's shown before you pay.</li>
+          <li>Summer Holiday classes: each person's first session is full price, and every other session they book is 30% off. The discount is per person.</li>
+          <li>Term classes are booked and paid as a block for the whole term.</li>
+        </ul>
+
+        <h2>Waiver and health</h2>
+        <ul>
+          <li>Every participant must agree to our waiver before their first class. A parent or guardian signs for anyone under 18.</li>
+          <li>Please tell us about any injury, medical condition or change in health before class. For safety, the instructor may change or stop someone's participation.</li>
+        </ul>
+
+        <h2>If you need to cancel</h2>
+        <ul>
+          <li>With at least 48 hours' notice before a class: a full refund (excluding the card surcharge).</li>
+          <li>With less than 48 hours' notice, or if you don't attend: no refund, but you can move to another class if there's a spot.</li>
+          <li>Missed term classes: you can do a make-up class where available.</li>
+          <li>The card surcharge is not refunded when we give a refund.</li>
+          <li>To cancel, please contact us at <a href="mailto:moonandsilkscircusco@outlook.com">moonandsilkscircusco@outlook.com</a> or <a href="tel:+61434797614">0434 797 614</a>.</li>
+        </ul>
+
+        <h2>If we need to cancel</h2>
+        <p>
+          If we cancel a class (for example because of illness, venue problems, extreme heat or low numbers), you can choose a full refund or a credit for another class.
+        </p>
+
+        <h2>On the day</h2>
+        <ul>
+          <li>Please arrive a few minutes early, wear comfortable clothes that cover the knees and underarms, tie long hair up, and remove all jewellery (stud earrings are okay). Please follow the instructor's safety directions.</li>
+          <li>Parents and carers are responsible for children before and after class.</li>
+        </ul>
+
+        <h2>Your rights</h2>
+        <p>
+          Nothing in these terms takes away any rights you have under the Australian Consumer Law.
+        </p>
+
+        <h2>Contact</h2>
+        <p>
+          Moon and Silks Circus Co, NDHS, Bishop Street, Nannup WA<br />
+          <a href="mailto:moonandsilkscircusco@outlook.com">moonandsilkscircusco@outlook.com</a> | <a href="tel:+61434797614">0434 797 614</a>
+        </p>
+      </article>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .policy {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: clamp(1.5rem, 5vw, 3rem);
+    max-width: 48rem;
+  }
+  .policy-head {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.25rem;
+    margin-bottom: 1.75rem;
+  }
+  .updated {
+    font-size: 0.95rem;
+    margin-bottom: 0;
+  }
+  h2 {
+    font-size: clamp(1.3rem, 3vw, 1.55rem);
+    margin-top: 1.75rem;
+    margin-bottom: 0.5rem;
+  }
+  h2:first-of-type {
+    margin-top: 0;
+  }
+  ul {
+    margin: 0 0 1rem;
+    padding-left: 1.35rem;
+    max-width: var(--measure);
+  }
+  li {
+    margin-bottom: 0.4rem;
+  }
+  p:last-child,
+  ul:last-child {
+    margin-bottom: 0;
+  }
+</style>

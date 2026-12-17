@@ -1,0 +1,129 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+  title="Privacy Policy"
+  description="How Moon and Silks Circus Co collects, uses and looks after your personal information."
+>
+  <section class="section">
+    <div class="wrap">
+      <article class="policy">
+        <header class="policy-head">
+          <h1>Moon and Silks Circus Co: Privacy Policy</h1>
+          <p class="muted updated">Last updated: 18 December 2026</p>
+          <p class="lede">
+            Moon and Silks Circus Co runs aerial and circus classes at NDHS, Bishop Street, Nannup, Western Australia. We take care of the information you trust us with, especially information about children. This policy explains what we collect, why, and how we look after it.
+          </p>
+        </header>
+
+        <h2>What we collect</h2>
+        <p>When you book a class:</p>
+        <ul>
+          <li>Your name, email and phone number (the person making the booking).</li>
+          <li>For each participant: full name, date of birth, phone, email, and an emergency contact name and phone number.</li>
+          <li>Any injuries or medical conditions you tell us about (or that there are none).</li>
+          <li>The signed waiver: the acknowledgements you tick, the typed signature, and for anyone under 18, the parent or guardian's name, relationship and signature. We also record the date and time of signing and the internet (IP) address of the device used, as a record that the waiver was signed.</li>
+          <li>Whether you agree to photos (this is optional).</li>
+          <li>The classes booked and the amount paid.</li>
+        </ul>
+        <p>When you use our contact form: your name, email and message.</p>
+        <p>Card payments are handled by Stripe on its own secure page. We never see or store your card number. Stripe tells us the payment went through and gives us a payment reference.</p>
+
+        <h2>Why we collect it</h2>
+        <ul>
+          <li>To manage bookings and class numbers, and to contact you about your booking.</li>
+          <li>To keep participants safe. Health information is used only so the instructor can run the class safely, and is shared with emergency services if someone needs medical help. If another instructor or helper is working with us, they may be given relevant health information where needed for duty of care and participant safety.</li>
+          <li>To keep a record of the signed waiver.</li>
+          <li>To take payments and process any refunds.</li>
+          <li>To send your booking confirmation by email. It never includes health information.</li>
+        </ul>
+
+        <h2>Photos</h2>
+        <p>
+          We only take photos or post on social media of participants whose booking has photo consent ticked. You can change your mind at any time by contacting us, and we'll stop using new photos of that person and take down posts we control.
+        </p>
+
+        <h2>Who we share it with</h2>
+        <p>We never sell your information or use it for advertising. We use a few trusted services to run the website and bookings:</p>
+        <ul>
+          <li>Stripe (payments)</li>
+          <li>Vercel (website hosting)</li>
+          <li>Neon (booking database)</li>
+          <li>Resend (confirmation emails)</li>
+          <li>Our contact form provider</li>
+        </ul>
+        <p>
+          Some of these services may store information outside Australia, such as in the United States. Otherwise, we only share information if the law requires it or in an emergency.
+        </p>
+
+        <h2>Cookies</h2>
+        <p>
+          The website doesn't use advertising or tracking cookies. The only cookie is a login cookie for our own admin area.
+        </p>
+
+        <h2>How we keep it safe</h2>
+        <p>
+          The website uses secure (encrypted) connections. Booking records sit behind a password-protected admin area, and access is limited to the people who run the classes.
+        </p>
+
+        <h2>How long we keep it</h2>
+        <p>
+          We keep booking, waiver and health records for 7 years after a participant's last class (or longer for children, if our insurer requires it), then delete them securely. Contact form messages are kept only as long as needed to answer them.
+        </p>
+
+        <h2>Seeing or correcting your information</h2>
+        <p>
+          You can ask to see or correct the information we hold about you or your child, or ask us to delete it (unless we have to keep it, for example a signed waiver). Just contact us.
+        </p>
+
+        <h2>Questions or complaints</h2>
+        <p>
+          Please contact us first: <a href="mailto:moonandsilkscircusco@outlook.com">moonandsilkscircusco@outlook.com</a> or <a href="tel:+61434797614">0434 797 614</a>. If you're not satisfied with our response, you can contact the Office of the Australian Information Commissioner at <a href="https://www.oaic.gov.au" rel="noopener noreferrer">www.oaic.gov.au</a>.
+        </p>
+      </article>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .policy {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: clamp(1.5rem, 5vw, 3rem);
+    max-width: 48rem;
+  }
+  .policy-head {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.25rem;
+    margin-bottom: 1.75rem;
+  }
+  .updated {
+    font-size: 0.95rem;
+    margin-bottom: 1rem;
+  }
+  .policy-head .lede {
+    margin-bottom: 0;
+  }
+  h2 {
+    font-size: clamp(1.3rem, 3vw, 1.55rem);
+    margin-top: 1.75rem;
+    margin-bottom: 0.5rem;
+  }
+  h2:first-of-type {
+    margin-top: 0;
+  }
+  ul {
+    margin: 0 0 1rem;
+    padding-left: 1.35rem;
+    max-width: var(--measure);
+  }
+  li {
+    margin-bottom: 0.4rem;
+  }
+  p:last-child,
+  ul:last-child {
+    margin-bottom: 0;
+  }
+</style>

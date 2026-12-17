@@ -13,4 +13,8 @@ export const site = {
     { label: 'About', href: '/about' },
     { label: 'Contact', href: '/contact' },
   ],
+  legal: [
+    { label: 'Privacy Policy', href: '/privacy' },
+    { label: 'Booking & Cancellation Terms', href: '/terms' },
+  ],
 };
