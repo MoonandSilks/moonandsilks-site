@@ -38,8 +38,21 @@ const year = new Date().getFullYear();
       }
     </ul>
   </div>
-  <div class="wrap">
+  <div class="wrap bottom">
     <p class="copy">&copy; {year} {site.name}</p>
+    <nav aria-label="Legal" class="legal">
+      <ul>
+        {
+          site.legal.map((item) => (
+            <li>
+              <a href={item.href} aria-current={current === item.href ? 'page' : undefined}>
+                {item.label}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
   </div>
 </footer>
 
@@ -86,8 +99,24 @@ const year = new Date().getFullYear();
     color: var(--ink);
     font-weight: 600;
   }
+  .bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    margin-top: 1.25rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
   .copy {
     font-size: 0.9rem;
-    margin: 1rem 0 0;
+    margin: 0;
+  }
+  .legal ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    font-size: 0.9rem;
   }
 </style>
